@@ -69,14 +69,18 @@ public class ProfileZipSlip extends ProfileUploadBase {
     var currentImage = getProfilePictureAsBase64(username);
 
     try {
-      var uploadedZipFile = tmpZipDirectory.resolve(file.getOriginalFilename());
+      String safeFilename = sanitizeFilename(file.getOriginalFilename());
+      if (safeFilename == null) { throw new IllegalArgumentException("Invalid file name"); }
+      var uploadedZipFile = tmpZipDirectory.resolve(safeFilename);
       FileCopyUtils.copy(file.getBytes(), uploadedZipFile.toFile());
 
       ZipFile zip = new ZipFile(uploadedZipFile.toFile());
       Enumeration<? extends ZipEntry> entries = zip.entries();
       while (entries.hasMoreElements()) {
         ZipEntry e = entries.nextElement();
-        File f = new File(tmpZipDirectory.toFile(), e.getName());
+        String entryName = sanitizeFilename(e.getName());
+          if (entryName == null) { continue; }
+          File f = new File(tmpZipDirectory.toFile(), entryName);
         InputStream is = zip.getInputStream(e);
         Files.copy(is, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
       }
@@ -105,4 +109,12 @@ public class ProfileZipSlip extends ProfileUploadBase {
   public ResponseEntity<?> getProfileImage(@PathVariable String username) {
     return ResponseEntity.notFound().build();
   }
+
+  private String sanitizeFilename(String filename) {
+      if (filename == null || filename.isEmpty() || filename.contains("..") || new File(filename).isAbsolute()) {
+          return null;
+      }
+      return filename;
+  }
+
 }
