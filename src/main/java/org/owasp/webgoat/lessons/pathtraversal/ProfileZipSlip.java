@@ -69,14 +69,20 @@ public class ProfileZipSlip extends ProfileUploadBase {
     var currentImage = getProfilePictureAsBase64(username);
 
     try {
-      var uploadedZipFile = tmpZipDirectory.resolve(file.getOriginalFilename());
+        // Sanitize user-provided filename to prevent directory traversal
+  String originalFilename = file.getOriginalFilename();
+  String safeFilename = sanitizeFilename(originalFilename); // Implement sanitizeFilename() to reject '..' or absolute paths
+  var uploadedZipFile = tmpZipDirectory.resolve(safeFilename);
       FileCopyUtils.copy(file.getBytes(), uploadedZipFile.toFile());
 
       ZipFile zip = new ZipFile(uploadedZipFile.toFile());
       Enumeration<? extends ZipEntry> entries = zip.entries();
       while (entries.hasMoreElements()) {
         ZipEntry e = entries.nextElement();
-        File f = new File(tmpZipDirectory.toFile(), e.getName());
+          // Sanitize the zip entry name to avoid directory traversal attacks
+  String entryName = e.getName();
+  String safeEntryName = sanitizeFilename(entryName); // Use same validation logic
+  File f = new File(tmpZipDirectory.toFile(), safeEntryName);
         InputStream is = zip.getInputStream(e);
         Files.copy(is, f.toPath(), StandardCopyOption.REPLACE_EXISTING);
       }
@@ -105,4 +111,16 @@ public class ProfileZipSlip extends ProfileUploadBase {
   public ResponseEntity<?> getProfileImage(@PathVariable String username) {
     return ResponseEntity.notFound().build();
   }
+
+  private String sanitizeFilename(String filename) {
+      // TODO: Customize validation rules if necessary.
+      if (filename == null) {
+          throw new IllegalArgumentException("Filename cannot be null");
+      }
+      if (filename.contains("..") || filename.startsWith("/") || filename.startsWith("\\") || filename.matches("^[A-Za-z]:\\.*")) {
+          throw new IllegalArgumentException("Invalid filename: " + filename);
+      }
+      return filename;
+  }
+
 }
